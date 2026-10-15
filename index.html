@@ -172,6 +172,13 @@
       cursor: not-allowed;
     }
 
+    .error {
+      min-height: 1.2em;
+      margin: 8px 0 0;
+      color: #b91c1c;
+      font-size: 14px;
+    }
+
     .export {
       margin-top: 15px;
       background: #e2e8f0;
@@ -207,11 +214,13 @@
 
       <div class="event-form">
         <input type="text" id="eventTitle"
-               placeholder="Event title" aria-label="Event title" disabled>
+               placeholder="Event title" aria-label="Event title"
+               required disabled>
         <input type="time" id="eventTime"
-               aria-label="Event time (optional)" disabled>
+               aria-label="Event time" required disabled>
         <button class="nav" id="addEvent" disabled>Add event</button>
       </div>
+      <p id="formError" class="error" role="alert"></p>
 
       <button class="export" id="exportButton">
         Export all events (.ics)
@@ -238,6 +247,7 @@
     const eventTitle = document.getElementById("eventTitle");
     const eventTime = document.getElementById("eventTime");
     const addEventButton = document.getElementById("addEvent");
+    const formError = document.getElementById("formError");
 
     const weekdays = [
       "Sun", "Mon", "Tue", "Wed",
@@ -352,6 +362,7 @@
 
         dateButton.addEventListener("click", () => {
           selectedDate = dateKey;
+          formError.textContent = "";
           selection.textContent =
             "Selected: " + date.toDateString();
           showCalendar();
@@ -420,16 +431,29 @@
 
     function addEvent() {
       const title = eventTitle.value.trim();
-      if (!selectedDate || !title) {
+      const time = eventTime.value;
+
+      if (!selectedDate) return;
+
+      if (!title) {
+        formError.textContent = "Enter an event title.";
         eventTitle.focus();
         return;
       }
+
+      if (!time) {
+        formError.textContent = "Choose a time for the event.";
+        eventTime.focus();
+        return;
+      }
+
+      formError.textContent = "";
 
       if (!events[selectedDate]) events[selectedDate] = [];
       events[selectedDate].push({
         id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
         title,
-        time: eventTime.value
+        time
       });
 
       saveEvents();
