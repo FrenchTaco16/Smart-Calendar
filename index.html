@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -61,6 +60,7 @@
     }
 
     .day {
+      position: relative;
       padding: 15px 0;
       background: #eef2ff;
       font-size: 15px;
@@ -80,9 +80,102 @@
       outline: 3px solid #f59e0b;
     }
 
+    /* dot under days that have events */
+    .day.has-events::after {
+      content: "";
+      position: absolute;
+      bottom: 5px;
+      left: 50%;
+      width: 6px;
+      height: 6px;
+      margin-left: -3px;
+      border-radius: 50%;
+      background: #f59e0b;
+    }
+
     #selection {
       color: #475569;
       margin-top: 20px;
+    }
+
+    /* events panel */
+    .events {
+      margin-top: 10px;
+      padding-top: 15px;
+      border-top: 1px solid #e2e8f0;
+      text-align: left;
+    }
+
+    .events h3 {
+      margin: 0 0 10px;
+      color: #26384a;
+    }
+
+    #eventList {
+      list-style: none;
+      margin: 0 0 15px;
+      padding: 0;
+    }
+
+    #eventList li {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      margin-bottom: 6px;
+      background: #eef2ff;
+      border-radius: 7px;
+    }
+
+    #eventList .time {
+      min-width: 70px;
+      font-weight: bold;
+      color: #2563eb;
+    }
+
+    #eventList .title {
+      flex: 1;
+      color: #26384a;
+      overflow-wrap: anywhere;
+    }
+
+    .delete {
+      padding: 4px 9px;
+      background: #fee2e2;
+      color: #b91c1c;
+    }
+
+    .empty {
+      color: #64748b;
+    }
+
+    .event-form {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .event-form input {
+      padding: 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 7px;
+      font-size: 15px;
+    }
+
+    #eventTitle {
+      flex: 1 1 180px;
+    }
+
+    .event-form input:disabled,
+    .event-form button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .export {
+      margin-top: 15px;
+      background: #e2e8f0;
+      color: #26384a;
     }
   </style>
 </head>
@@ -108,6 +201,23 @@
       Select a date on the calendar.
     </p>
 
+    <div class="events">
+      <h3 id="eventsHeading">Events</h3>
+      <ul id="eventList"></ul>
+
+      <div class="event-form">
+        <input type="text" id="eventTitle"
+               placeholder="Event title" aria-label="Event title" disabled>
+        <input type="time" id="eventTime"
+               aria-label="Event time (optional)" disabled>
+        <button class="nav" id="addEvent" disabled>Add event</button>
+      </div>
+
+      <button class="export" id="exportButton">
+        Export all events (.ics)
+      </button>
+    </div>
+
   </div>
 
   <script>
@@ -118,17 +228,64 @@
       1
     );
 
-    let selectedDate = "";
+    let selectedDate = ""; // ISO key: YYYY-MM-DD
 
     const grid = document.getElementById("calendarGrid");
     const monthTitle = document.getElementById("month");
     const selection = document.getElementById("selection");
+    const eventsHeading = document.getElementById("eventsHeading");
+    const eventList = document.getElementById("eventList");
+    const eventTitle = document.getElementById("eventTitle");
+    const eventTime = document.getElementById("eventTime");
+    const addEventButton = document.getElementById("addEvent");
 
     const weekdays = [
       "Sun", "Mon", "Tue", "Wed",
       "Thu", "Fri", "Sat"
     ];
 
+    /* ---------- storage ---------- */
+    // events = { "2026-10-20": [ { id, title, time }, ... ] }
+    const STORAGE_KEY = "smart-calendar-events";
+    let events = loadEvents();
+
+    function loadEvents() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+      } catch {
+        return {};
+      }
+    }
+
+    function saveEvents() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
+      } catch {
+        /* storage unavailable; events stay in memory only */
+      }
+    }
+
+    function pad(n) {
+      return String(n).padStart(2, "0");
+    }
+
+    function toKey(year, month, day) {
+      return `${year}-${pad(month + 1)}-${pad(day)}`;
+    }
+
+    function keyToDate(key) {
+      const [y, m, d] = key.split("-").map(Number);
+      return new Date(y, m - 1, d);
+    }
+
+    function formatTime(t) {
+      if (!t) return "All day";
+      const [h, m] = t.split(":").map(Number);
+      const suffix = h >= 12 ? "PM" : "AM";
+      return `${h % 12 || 12}:${pad(m)} ${suffix}`;
+    }
+
+    /* ---------- calendar ---------- */
     function showCalendar() {
       grid.innerHTML = "";
 
@@ -168,7 +325,8 @@
         dateButton.className = "day";
 
         const date = new Date(year, month, day);
-        const dateKey = `${year}-${month}-${day}`;
+        const dateKey = toKey(year, month, day);
+        const count = (events[dateKey] || []).length;
 
         if (
           year === today.getFullYear() &&
@@ -182,9 +340,14 @@
           dateButton.classList.add("selected");
         }
 
+        if (count > 0) {
+          dateButton.classList.add("has-events");
+        }
+
         dateButton.setAttribute(
           "aria-label",
-          date.toDateString()
+          date.toDateString() +
+            (count ? `, ${count} event${count > 1 ? "s" : ""}` : "")
         );
 
         dateButton.addEventListener("click", () => {
@@ -192,12 +355,175 @@
           selection.textContent =
             "Selected: " + date.toDateString();
           showCalendar();
+          showEvents();
         });
 
         grid.appendChild(dateButton);
       }
     }
 
+    /* ---------- events panel ---------- */
+    function showEvents() {
+      eventList.innerHTML = "";
+
+      const hasDate = Boolean(selectedDate);
+      eventTitle.disabled = !hasDate;
+      eventTime.disabled = !hasDate;
+      addEventButton.disabled = !hasDate;
+
+      if (!hasDate) {
+        eventsHeading.textContent = "Events";
+        const li = document.createElement("li");
+        li.className = "empty";
+        li.textContent = "Select a date to see or add events.";
+        eventList.appendChild(li);
+        return;
+      }
+
+      eventsHeading.textContent =
+        "Events on " + keyToDate(selectedDate).toDateString();
+
+      const list = (events[selectedDate] || []).slice().sort(
+        (a, b) => (a.time || "").localeCompare(b.time || "")
+      );
+
+      if (list.length === 0) {
+        const li = document.createElement("li");
+        li.className = "empty";
+        li.textContent = "No events yet. Add one below.";
+        eventList.appendChild(li);
+        return;
+      }
+
+      list.forEach(ev => {
+        const li = document.createElement("li");
+
+        const time = document.createElement("span");
+        time.className = "time";
+        time.textContent = formatTime(ev.time);
+
+        const title = document.createElement("span");
+        title.className = "title";
+        title.textContent = ev.title; // textContent keeps user input safe
+
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "delete";
+        del.textContent = "Delete";
+        del.setAttribute("aria-label", "Delete " + ev.title);
+        del.addEventListener("click", () => deleteEvent(ev.id));
+
+        li.append(time, title, del);
+        eventList.appendChild(li);
+      });
+    }
+
+    function addEvent() {
+      const title = eventTitle.value.trim();
+      if (!selectedDate || !title) {
+        eventTitle.focus();
+        return;
+      }
+
+      if (!events[selectedDate]) events[selectedDate] = [];
+      events[selectedDate].push({
+        id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        title,
+        time: eventTime.value
+      });
+
+      saveEvents();
+      eventTitle.value = "";
+      eventTime.value = "";
+      showCalendar();
+      showEvents();
+      eventTitle.focus();
+    }
+
+    function deleteEvent(id) {
+      events[selectedDate] =
+        (events[selectedDate] || []).filter(ev => ev.id !== id);
+      if (events[selectedDate].length === 0) delete events[selectedDate];
+
+      saveEvents();
+      showCalendar();
+      showEvents();
+    }
+
+    addEventButton.addEventListener("click", addEvent);
+    eventTitle.addEventListener("keydown", e => {
+      if (e.key === "Enter") addEvent();
+    });
+
+    /* ---------- .ics export ---------- */
+    function icsEscape(text) {
+      return text
+        .replace(/\\/g, "\\\\")
+        .replace(/;/g, "\\;")
+        .replace(/,/g, "\\,")
+        .replace(/\n/g, "\\n");
+    }
+
+    function exportIcs() {
+      const stamp = new Date().toISOString()
+        .replace(/[-:]/g, "").replace(/\.\d+/, "");
+
+      const lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//Smart Calendar//EN",
+        "CALSCALE:GREGORIAN"
+      ];
+
+      Object.keys(events).sort().forEach(dateKey => {
+        const day = dateKey.replace(/-/g, "");
+
+        events[dateKey].forEach(ev => {
+          lines.push("BEGIN:VEVENT");
+          lines.push(`UID:${ev.id}@smart-calendar`);
+          lines.push(`DTSTAMP:${stamp}`);
+
+          if (ev.time) {
+            const [h, m] = ev.time.split(":").map(Number);
+            const end = new Date(2000, 0, 1, h + 1, m); // default 1 hour
+            lines.push(`DTSTART:${day}T${pad(h)}${pad(m)}00`);
+            lines.push(
+              `DTEND:${day}T${pad(end.getHours())}${pad(end.getMinutes())}00`
+            );
+          } else {
+            const next = keyToDate(dateKey);
+            next.setDate(next.getDate() + 1);
+            lines.push(`DTSTART;VALUE=DATE:${day}`);
+            lines.push(
+              "DTEND;VALUE=DATE:" +
+                toKey(next.getFullYear(), next.getMonth(), next.getDate())
+                  .replace(/-/g, "")
+            );
+          }
+
+          lines.push(`SUMMARY:${icsEscape(ev.title)}`);
+          lines.push("END:VEVENT");
+        });
+      });
+
+      lines.push("END:VCALENDAR");
+
+      const blob = new Blob([lines.join("\r\n")], {
+        type: "text/calendar;charset=utf-8"
+      });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = "smart-calendar.ics";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(link.href);
+    }
+
+    document.getElementById("exportButton")
+      .addEventListener("click", exportIcs);
+
+    /* ---------- navigation ---------- */
     document.getElementById("prev")
       .addEventListener("click", () => {
         current = new Date(
@@ -229,6 +555,7 @@
       });
 
     showCalendar();
+    showEvents();
   </script>
 
 </body>
