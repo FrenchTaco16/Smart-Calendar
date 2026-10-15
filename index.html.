@@ -1,0 +1,235 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Calendar</title>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f0f4f8;
+      margin: 0;
+      padding: 20px;
+      text-align: center;
+    }
+
+    h1 {
+      color: #26384a;
+    }
+
+    .calendar {
+      max-width: 650px;
+      margin: 30px auto;
+      padding: 20px;
+      background: white;
+      border-radius: 15px;
+      box-shadow: 0 4px 15px #0002;
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      border-radius: 7px;
+    }
+
+    .nav {
+      padding: 10px 15px;
+      background: #2563eb;
+      color: white;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 5px;
+      margin-top: 20px;
+    }
+
+    .weekday {
+      padding: 10px 0;
+      font-weight: bold;
+      color: #475569;
+    }
+
+    .day {
+      padding: 15px 0;
+      background: #eef2ff;
+      font-size: 15px;
+    }
+
+    .day:hover {
+      background: #bfdbfe;
+    }
+
+    .today {
+      background: #2563eb;
+      color: white;
+      font-weight: bold;
+    }
+
+    .selected {
+      outline: 3px solid #f59e0b;
+    }
+
+    #selection {
+      color: #475569;
+      margin-top: 20px;
+    }
+  </style>
+</head>
+
+<body>
+
+  <h1>Smart Calendar</h1>
+  <p>View dates and manage your schedule</p>
+
+  <div class="calendar">
+
+    <div class="header">
+      <button class="nav" id="prev">Previous</button>
+      <h2 id="month"></h2>
+      <button class="nav" id="next">Next</button>
+    </div>
+
+    <button class="nav" id="todayButton">Today</button>
+
+    <div class="grid" id="calendarGrid"></div>
+
+    <p id="selection" aria-live="polite">
+      Select a date on the calendar.
+    </p>
+
+  </div>
+
+  <script>
+    const today = new Date();
+    let current = new Date(
+      today.getFullYear(),
+      today.getMonth(),
+      1
+    );
+
+    let selectedDate = "";
+
+    const grid = document.getElementById("calendarGrid");
+    const monthTitle = document.getElementById("month");
+    const selection = document.getElementById("selection");
+
+    const weekdays = [
+      "Sun", "Mon", "Tue", "Wed",
+      "Thu", "Fri", "Sat"
+    ];
+
+    function showCalendar() {
+      grid.innerHTML = "";
+
+      const year = current.getFullYear();
+      const month = current.getMonth();
+
+      monthTitle.textContent =
+        current.toLocaleDateString("en-US", {
+          month: "long",
+          year: "numeric"
+        });
+
+      weekdays.forEach(name => {
+        const label = document.createElement("div");
+        label.className = "weekday";
+        label.textContent = name;
+        grid.appendChild(label);
+      });
+
+      const firstDay =
+        new Date(year, month, 1).getDay();
+
+      const totalDays =
+        new Date(year, month + 1, 0).getDate();
+
+      for (let i = 0; i < firstDay; i++) {
+        const blank = document.createElement("div");
+        grid.appendChild(blank);
+      }
+
+      for (let day = 1; day <= totalDays; day++) {
+        const dateButton =
+          document.createElement("button");
+
+        dateButton.type = "button";
+        dateButton.textContent = day;
+        dateButton.className = "day";
+
+        const date = new Date(year, month, day);
+        const dateKey = `${year}-${month}-${day}`;
+
+        if (
+          year === today.getFullYear() &&
+          month === today.getMonth() &&
+          day === today.getDate()
+        ) {
+          dateButton.classList.add("today");
+        }
+
+        if (dateKey === selectedDate) {
+          dateButton.classList.add("selected");
+        }
+
+        dateButton.setAttribute(
+          "aria-label",
+          date.toDateString()
+        );
+
+        dateButton.addEventListener("click", () => {
+          selectedDate = dateKey;
+          selection.textContent =
+            "Selected: " + date.toDateString();
+          showCalendar();
+        });
+
+        grid.appendChild(dateButton);
+      }
+    }
+
+    document.getElementById("prev")
+      .addEventListener("click", () => {
+        current = new Date(
+          current.getFullYear(),
+          current.getMonth() - 1,
+          1
+        );
+        showCalendar();
+      });
+
+    document.getElementById("next")
+      .addEventListener("click", () => {
+        current = new Date(
+          current.getFullYear(),
+          current.getMonth() + 1,
+          1
+        );
+        showCalendar();
+      });
+
+    document.getElementById("todayButton")
+      .addEventListener("click", () => {
+        current = new Date(
+          today.getFullYear(),
+          today.getMonth(),
+          1
+        );
+        showCalendar();
+      });
+
+    showCalendar();
+  </script>
+
+</body>
+</html>
