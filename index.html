@@ -3,6 +3,7 @@
 <html>
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Smart Calendar</title>
 <style>
 body{font-family:Arial;background:#f0f4f8;text-align:center}
@@ -14,16 +15,24 @@ button{border:0;border-radius:7px;padding:10px;cursor:pointer}
 .today,.nav{background:#2563eb;color:white}
 .selected{outline:3px solid orange}
 .mark:after{content:"•";color:orange;display:block;height:0}
-.events{text-align:left;border-top:1px solid #ddd;padding-top:10px}
+.eventsTasks{text-align:left;border-top:1px solid #ddd;padding-top:10px}
 li{padding:8px;margin:5px 0;border-radius:7px}
 ul{list-style:none;padding:0}
 li span{flex:1;overflow-wrap:anywhere}
+li small{display:block;color:#555}
 input{padding:8px;min-width:0}
-#title{flex:1}
+#title,#taskTitle{flex:1}
+.completed{text-decoration:line-through;opacity:.55}
+.task-item{background:#e0f2fe}
+.event-item{background:#eef2ff}
+.form{margin:10px 0}
+label{font-size:13px;color:#444;display:flex;flex-direction:column;text-align:left;gap:2px}
+#toast{position:fixed;top:15px;left:50%;transform:translateX(-50%);background:#2563eb;color:white;padding:12px 18px;border-radius:10px;display:none;z-index:9}
 @media(max-width:500px){.form{flex-wrap:wrap}main{padding:10px}}
 </style>
 </head>
 <body>
+<div id="toast"></div>
 <main>
 <h1>Smart Calendar</h1>
 <p>View dates and manage your schedule</p>
@@ -35,46 +44,62 @@ input{padding:8px;min-width:0}
 <button class="nav" onclick="reset()">Today</button>
 <div id="grid"></div>
 <p id="chosen">Select a date</p>
-<div class="events">
+<div class="eventsTasks">
 <h3 id="heading">Events</h3>
 <ul id="list"></ul>
 <div class="form">
 <input id="title" placeholder="Event title" disabled>
 <input id="time" type="time" disabled>
-<button class="nav" id="add" onclick="addEvent()" disabled>Add event</button>
+<button class="nav" id="add" onclick="addEvent()" disabled>Add Event</button>
 </div>
-<button onclick="exportEvents()">Export all events (.ics)</button>
+</div>
+<div class="eventsTasks">
+<h3 id="task-heading">Tasks</h3>
+<ul id="task-list"></ul>
+<div class="form">
+<input id="taskTitle" placeholder="Task title">
+<label>Due date<input id="task-due" type="date" min="2000-01-01" max="2099-12-31"></label>
+<label>Reminder (optional)<input id="task-reminder" type="datetime-local" min="2000-01-01T00:00" max="2099-12-31T23:59"></label>
+<button class="nav" onclick="addTask()">Add Task</button>
+</div>
+</div>
+<div class="eventsTasks">
+<button onclick="exportEventsTasks()">Export Calendar (.ics)</button>
 </div>
 </main>
 <script>
 const $=id=>document.getElementById(id);
 const today=new Date(),pad=n=>String(n).padStart(2,"0");
 const key=(y,m,d)=>`${y}-${pad(m+1)}-${pad(d)}`;
+const todayKey=key(today.getFullYear(),today.getMonth(),today.getDate());
 let view=new Date(today.getFullYear(),today.getMonth(),1),selected="";
 let events=JSON.parse(localStorage.getItem("smart-calendar-events")||"{}");
-const save=()=>localStorage.setItem("smart-calendar-events",JSON.stringify(events));
+let tasks=JSON.parse(localStorage.getItem("smart-calendar-tasks")||"[]");
+const save=()=>{localStorage.setItem("smart-calendar-events",JSON.stringify(events));localStorage.setItem("smart-calendar-tasks",JSON.stringify(tasks))};
 
 function draw(){
- let y=view.getFullYear(),m=view.getMonth();
- $("month").textContent=view.toLocaleString("en-US",{month:"long",year:"numeric"});
- $("grid").innerHTML="";
- ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].forEach(w=>{
- let b=document.createElement("b");b.textContent=w;$("grid").append(b);
- });
- for(let i=0;i<new Date(y,m,1).getDay();i++)
- $("grid").append(document.createElement("span"));
- for(let d=1;d<=new Date(y,m+1,0).getDate();d++){
- let k=key(y,m,d),b=document.createElement("button");
- b.textContent=d;b.className="day";
- if(k===key(today.getFullYear(),today.getMonth(),today.getDate()))b.classList.add("today");
- if(k===selected)b.classList.add("selected");
- if(events[k]?.length)b.classList.add("mark");
- b.onclick=()=>{selected=k;$("chosen").textContent="Selected: "+new Date(y,m,d).toDateString();draw();showEvents()};
- $("grid").append(b);
- }
+let y=view.getFullYear(),m=view.getMonth();
+$("month").textContent=view.toLocaleString("en-US",{month:"long",year:"numeric"});
+$("grid").innerHTML="";
+["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].forEach(w=>{
+let b=document.createElement("b");b.textContent=w;$("grid").append(b);
+});
+for(let i=0;i<new Date(y,m,1).getDay();i++)
+$("grid").append(document.createElement("span"));
+for(let d=1;d<=new Date(y,m+1,0).getDate();d++){
+let k=key(y,m,d),b=document.createElement("button");
+b.textContent=d;b.className="day";
+if(k===todayKey)b.classList.add("today");
+if(k===selected)b.classList.add("selected");
+if(events[k]?.length||tasks.some(t=>t.due===k&&!t.completed))b.classList.add("mark");
+b.onclick=()=>{selected=k;$("chosen").textContent="Selected: "+new Date(y,m,d).toDateString();$("task-due").value=k;draw();showEvents();showTasks()};
+$("grid").append(b);
+}
 }
 function move(n){view=new Date(view.getFullYear(),view.getMonth()+n,1);draw()}
-function reset(){view=new Date(today.getFullYear(),today.getMonth(),1);draw()}
+function reset(){view=new Date(today.getFullYear(),today.getMonth(),1);selected=todayKey;$("chosen").textContent="Selected: "+today.toDateString();
+$("task-due").value=selected;draw();
+showEvents();showTasks();}
 
 function showEvents(){
  $("heading").textContent=selected?"Events on "+selected:"Events";
@@ -83,44 +108,110 @@ function showEvents(){
  let items=[...(events[selected]||[])].sort((a,b)=>a.time.localeCompare(b.time));
  if(!items.length){let li=document.createElement("li");li.textContent=selected?"No events yet":"Select a date";$("list").append(li)}
  items.forEach(e=>{
- let li=document.createElement("li"),s=document.createElement("span"),b=document.createElement("button");
- s.textContent=(e.time||"All day")+" - "+e.title;
- b.textContent="Delete";
- b.onclick=()=>{events[selected]=events[selected].filter(x=>x.id!==e.id);save();draw();showEvents()};
- li.append(s,b);$("list").append(li);
+ let li=document.createElement("li");
+ li.className="event-item";
+ let span=document.createElement("span");
+ span.textContent="Event: "+(e.time||"All day")+" - "+e.title;
+ let del=document.createElement("button");
+ del.textContent="Delete";
+ del.onclick=()=>{events[selected]=events[selected].filter(x=>x.id!==e.id);save();draw();showEvents()};
+ li.append(span,del);$("list").append(li);
  });
 }
+
+function showTasks(){
+$("task-heading").textContent=selected?"Tasks due "+selected:"Tasks";
+$("task-list").innerHTML="";
+let items=tasks.filter(t=>t.due===selected);
+if(!items.length){let li=document.createElement("li");li.textContent=selected?"No tasks due":"Select a date";$("task-list").append(li)}
+items.forEach(t=>{
+let li=document.createElement("li");
+li.className="task-item";
+let checkbox=document.createElement("input");
+checkbox.type="checkbox";checkbox.checked=!!t.completed;checkbox.style.flex="0 0 auto";
+checkbox.onchange=()=>{t.completed=checkbox.checked;save();draw();showTasks()};
+let span=document.createElement("span");
+span.textContent="Task: "+t.title+" (Due: "+t.due+")";
+if(t.completed)span.classList.add("completed");
+if(t.reminder){
+let small=document.createElement("small");
+small.textContent="Reminder: "+new Date(t.reminder).toLocaleString("en-US",{dateStyle:"medium",timeStyle:"short"});
+span.append(small);
+}
+let del=document.createElement("button");
+del.textContent="Delete";
+del.onclick=()=>{tasks=tasks.filter(x=>x.id!==t.id);save();draw();showTasks()};
+li.append(checkbox,span,del);$("task-list").append(li);
+});
+}
+
 function addEvent(){
- let title=$("title").value.trim();
- if(!selected||!title)return;
- (events[selected]??=[]).push({id:crypto.randomUUID(),title,time:$("time").value});
- $("title").value="";$("time").value="";
- save();draw();showEvents();
+let title=$("title").value.trim(),time=$("time").value;
+if(!selected||!title){alert("Please enter a title.");return}
+(events[selected]??=[]).push({id:crypto.randomUUID(),title,time,type:"event"});
+$("title").value="";$("time").value="";
+save();draw();showEvents();
+}
+function addTask(){
+let title=$("taskTitle").value.trim(),due=$("task-due").value,reminder=$("task-reminder").value;
+if(!title||!due){alert("Please enter a title and due date.");return}
+if(!$("task-due").checkValidity()||!$("task-reminder").checkValidity()){alert("Please use a year between 2000 and 2099.");return}
+tasks.push({id:crypto.randomUUID(),title,due,reminder,reminded:false,completed:false});
+if(reminder&&"Notification"in window&&Notification.permission==="default")Notification.requestPermission();
+$("taskTitle").value="";$("task-reminder").value="";
+let [y,m,d]=due.split("-").map(Number);
+selected=due;view=new Date(y,m-1,1);
+$("chosen").textContent="Selected: "+new Date(y,m-1,d).toDateString();
+save();draw();showEvents();showTasks();checkReminders();
 }
 $("title").onkeydown=e=>{if(e.key==="Enter")addEvent()};
+$("taskTitle").onkeydown=e=>{if(e.key==="Enter")addTask()};
 
-function exportEvents(){
- let lines=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Smart Calendar//EN"];
- const stamp=new Date().toISOString().replace(/[-:]/g,"").replace(/\.\d+Z/,"Z");
- const fmt=d=>key(d.getFullYear(),d.getMonth(),d.getDate()).replace(/-/g,"");
- const clock=d=>`${pad(d.getHours())}${pad(d.getMinutes())}00`;
- const esc=s=>s.replace(/\\/g,"\\\\").replace(/;/g,"\\;").replace(/,/g,"\\,").replace(/\n/g,"\\n");
- Object.entries(events).forEach(([date,items])=>items.forEach(e=>{
- let start=new Date(date+"T"+(e.time||"00:00")+":00"),end=new Date(start);
- if(e.time)end.setHours(end.getHours()+1);
- else end.setDate(end.getDate()+1);
- lines.push("BEGIN:VEVENT",`UID:${e.id}@smart-calendar`,`DTSTAMP:${stamp}`);
- if(e.time)lines.push(`DTSTART:${fmt(start)}T${clock(start)}`,`DTEND:${fmt(end)}T${clock(end)}`);
- else lines.push(`DTSTART;VALUE=DATE:${fmt(start)}`,`DTEND;VALUE=DATE:${fmt(end)}`);
- lines.push(`SUMMARY:${esc(e.title)}`,"END:VEVENT");
- }));
- lines.push("END:VCALENDAR");
- let a=document.createElement("a");
- a.href=URL.createObjectURL(new Blob([lines.join("\r\n")+"\r\n"],{type:"text/calendar"}));
- a.download="smart-calendar.ics";a.click();
- setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+function notify(t){
+let msg="Task reminder: "+t.title+" (due "+t.due+")";
+$("toast").textContent=msg;$("toast").style.display="block";
+setTimeout(()=>$("toast").style.display="none",8000);
+if("Notification"in window&&Notification.permission==="granted")new Notification("Task reminder",{body:t.title+" - due "+t.due});
 }
-draw();showEvents();
+function checkReminders(){
+let now=Date.now(),changed=false;
+tasks.forEach(t=>{
+if(t.reminder&&!t.reminded&&!t.completed&&new Date(t.reminder).getTime()<=now){t.reminded=true;changed=true;notify(t)}
+});
+if(changed)save();
+}
+setInterval(checkReminders,30000);
+
+function exportEventsTasks(){
+let lines=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Smart Calendar//EN"];
+const stamp=new Date().toISOString().replace(/[-:]/g,"").replace(/\.\d+Z/,"Z");
+const fmt=d=>key(d.getFullYear(),d.getMonth(),d.getDate()).replace(/-/g,"");
+const clock=d=>`${pad(d.getHours())}${pad(d.getMinutes())}00`;
+const esc=s=>s.replace(/\\/g,"\\\\").replace(/;/g,"\\;").replace(/,/g,"\\,").replace(/\n/g,"\\n");
+Object.entries(events).forEach(([date,items])=>items.forEach(e=>{
+let start=new Date(date+"T"+(e.time||"00:00")+":00"),end=new Date(start);
+if(e.time)end.setHours(end.getHours()+1);
+else end.setDate(end.getDate()+1);
+lines.push("BEGIN:VEVENT",`UID:${e.id}@smart-calendar`,`DTSTAMP:${stamp}`);
+if(e.time)lines.push(`DTSTART:${fmt(start)}T${clock(start)}`,`DTEND:${fmt(end)}T${clock(end)}`);
+else lines.push(`DTSTART;VALUE=DATE:${fmt(start)}`,`DTEND;VALUE=DATE:${fmt(end)}`);
+lines.push(`SUMMARY:${esc("Event: "+e.title)}`,"END:VEVENT");
+}));
+tasks.forEach(t=>{
+lines.push("BEGIN:VTODO",`UID:${t.id}@smart-calendar`,`DTSTAMP:${stamp}`,`DUE;VALUE=DATE:${t.due.replace(/-/g,"")}`,`SUMMARY:${esc(t.title)}`,`STATUS:${t.completed?"COMPLETED":"NEEDS-ACTION"}`);
+if(t.reminder){
+let r=new Date(t.reminder).toISOString().replace(/[-:]/g,"").replace(/\.\d+Z/,"Z");
+lines.push("BEGIN:VALARM","ACTION:DISPLAY",`DESCRIPTION:${esc(t.title)}`,`TRIGGER;VALUE=DATE-TIME:${r}`,"END:VALARM");
+}
+lines.push("END:VTODO");
+});
+lines.push("END:VCALENDAR");
+let a=document.createElement("a");
+a.href=URL.createObjectURL(new Blob([lines.join("\r\n")+"\r\n"],{type:"text/calendar"}));
+a.download="smart-calendar.ics";a.click();
+setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+draw();showEvents();showTasks();checkReminders();
 </script>
 </body>
 </html>
