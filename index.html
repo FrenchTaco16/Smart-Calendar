@@ -115,7 +115,19 @@ function showEvents(){
  let del=document.createElement("button");
  del.textContent="Delete";
  del.onclick=()=>{events[selected]=events[selected].filter(x=>x.id!==e.id);save();draw();showEvents()};
- li.append(span,del);$("list").append(li);
+ let edit=document.createElement("button");
+edit.textContent="Edit";
+edit.onclick=()=>{
+let title=prompt("Edit event title:",e.title);
+if(title===null)return;
+if(!title.trim()){
+alert("Please enter a title.");
+return;
+}
+e.title=title.trim();
+save();draw();showEvents();
+};
+li.append(span,edit,del);$("list").append(li);
  });
 }
 
@@ -141,7 +153,19 @@ span.append(small);
 let del=document.createElement("button");
 del.textContent="Delete";
 del.onclick=()=>{tasks=tasks.filter(x=>x.id!==t.id);save();draw();showTasks()};
-li.append(checkbox,span,del);$("task-list").append(li);
+let edit=document.createElement("button");
+edit.textContent="Edit";
+edit.onclick=()=>{
+let title=prompt("Edit task title:",t.title);
+if(title===null)return;
+if(!title.trim()){
+alert("Please enter a title.");
+return;
+}
+t.title=title.trim();
+save();draw();showTasks();
+};
+li.append(checkbox,span,edit,del);$("task-list").append(li);
 });
 }
 
